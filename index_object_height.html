@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+<title>MeasureAI</title>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c27;
+    --accent: #00e5ff;
+    --accent2: #7c3aed;
+    --text: #f0f0f8;
+    --muted: #6b6b85;
+    --success: #00e096;
+    --warn: #ffb300;
+    --radius: 16px;
+    --font: 'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); }
+
+  /* ── Screens ── */
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; transition: opacity 0.3s; }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ── Home screen ── */
+  #home { background: var(--bg); align-items: center; justify-content: center; padding: 2rem; gap: 0; }
+  .home-glow { position: absolute; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, rgba(0,229,255,0.12) 0%, transparent 70%); top: 10%; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .home-logo { font-size: 48px; margin-bottom: 0.5rem; }
+  .home-title { font-size: 32px; font-weight: 700; letter-spacing: -1px; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.25rem; }
+  .home-sub { font-size: 14px; color: var(--muted); margin-bottom: 2.5rem; text-align: center; line-height: 1.5; }
+  .home-cards { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 340px; margin-bottom: 2rem; }
+  .home-card { background: var(--surface); border: 1px solid #ffffff10; border-radius: var(--radius); padding: 1rem 1.25rem; display: flex; align-items: center; gap: 14px; }
+  .home-card-icon { font-size: 24px; width: 44px; height: 44px; background: var(--surface2); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .home-card-text { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .home-card-text strong { color: var(--text); display: block; font-size: 14px; margin-bottom: 2px; }
+  .start-btn { width: 100%; max-width: 340px; padding: 16px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: none; border-radius: var(--radius); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; letter-spacing: 0.3px; }
+  .start-btn:active { transform: scale(0.98); }
+
+  /* ── Camera screen ── */
+  #camera { background: #000; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  /* ── Camera UI overlays ── */
+  .cam-top { position: absolute; top: 0; left: 0; right: 0; padding: 1rem 1rem 0.5rem; background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent); display: flex; align-items: center; justify-content: space-between; z-index: 10; }
+  .cam-title { font-size: 15px; font-weight: 600; }
+  .cam-back { background: rgba(255,255,255,0.15); border: none; color: #fff; padding: 7px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; }
+  .unit-toggle { background: rgba(255,255,255,0.15); border: none; color: #fff; padding: 7px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; font-weight: 500; }
+
+  .cam-bottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 1rem 1rem 2rem; background: linear-gradient(to top, rgba(0,0,0,0.85), transparent); z-index: 10; }
+  .cam-instruction { font-size: 13px; color: rgba(255,255,255,0.75); text-align: center; margin-bottom: 1rem; line-height: 1.5; min-height: 36px; }
+
+  .cam-actions { display: flex; gap: 10px; justify-content: center; }
+  .cam-btn { padding: 10px 20px; border-radius: 20px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; }
+  .cam-btn.primary { background: var(--accent); color: #000; }
+  .cam-btn.secondary { background: rgba(255,255,255,0.15); color: #fff; }
+  .cam-btn.danger { background: rgba(255,80,80,0.3); color: #ff9090; }
+  .cam-btn:active { transform: scale(0.96); }
+  .cam-btn:disabled { opacity: 0.4; pointer-events: none; }
+
+  /* reference selector */
+  .ref-selector { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .ref-chip { padding: 6px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: rgba(255,255,255,0.7); font-size: 12px; cursor: pointer; }
+  .ref-chip.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+
+  /* result card */
+  .result-card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(10,10,15,0.92); border: 1px solid var(--accent); border-radius: 20px; padding: 1.5rem 2rem; text-align: center; z-index: 20; min-width: 220px; backdrop-filter: blur(12px); display: none; }
+  .result-card.visible { display: block; }
+  .result-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+  .result-value { font-size: 48px; font-weight: 700; background: linear-gradient(135deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1; margin-bottom: 0.25rem; }
+  .result-unit { font-size: 16px; color: var(--muted); margin-bottom: 1rem; }
+  .result-alt { font-size: 13px; color: var(--muted); margin-bottom: 1.25rem; }
+  .result-btns { display: flex; gap: 8px; justify-content: center; }
+  .result-btn { padding: 8px 18px; border-radius: 12px; border: none; font-size: 13px; font-weight: 500; cursor: pointer; }
+  .result-btn.primary { background: var(--accent); color: #000; }
+  .result-btn.secondary { background: var(--surface2); color: var(--text); }
+
+  /* history panel */
+  #history-panel { position: absolute; bottom: 0; left: 0; right: 0; background: var(--surface); border-radius: 20px 20px 0 0; padding: 1rem; max-height: 40vh; overflow-y: auto; z-index: 15; transform: translateY(100%); transition: transform 0.3s; }
+  #history-panel.open { transform: translateY(0); }
+  .hist-handle { width: 36px; height: 4px; background: var(--muted); border-radius: 2px; margin: 0 auto 1rem; }
+  .hist-title { font-size: 13px; color: var(--muted); margin-bottom: 0.75rem; }
+  .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0; border-bottom: 1px solid #ffffff08; }
+  .hist-item:last-child { border-bottom: none; }
+  .hist-val { font-size: 16px; font-weight: 600; color: var(--accent); }
+  .hist-meta { font-size: 12px; color: var(--muted); }
+  .hist-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 1rem 0; }
+  .hist-badge { position: absolute; top: 1rem; right: 1rem; background: var(--accent2); color: #fff; border-radius: 50%; width: 20px; height: 20px; font-size: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700; z-index: 11; display: none; }
+
+  /* crosshair guide */
+  .crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 40px; height: 40px; pointer-events: none; z-index: 5; opacity: 0.5; }
+  .crosshair::before, .crosshair::after { content: ''; position: absolute; background: var(--accent); }
+  .crosshair::before { width: 1px; height: 100%; left: 50%; top: 0; }
+  .crosshair::after { height: 1px; width: 100%; top: 50%; left: 0; }
+
+  /* no-camera fallback */
+  #no-camera { position: absolute; inset: 0; background: var(--surface); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 2rem; text-align: center; z-index: 30; }
+  #no-camera.visible { display: flex; }
+  #no-camera h2 { font-size: 20px; }
+  #no-camera p { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+  /* tap ripple */
+  .tap-dot { position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--accent); transform: translate(-50%, -50%); pointer-events: none; z-index: 8; animation: dotPop 0.3s ease forwards; }
+  .tap-dot.start { background: var(--accent); }
+  .tap-dot.end { background: var(--warn); border-color: var(--warn); }
+  @keyframes dotPop { from { transform: translate(-50%,-50%) scale(0); opacity: 1; } to { transform: translate(-50%,-50%) scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+
+<!-- ══════════ HOME SCREEN ══════════ -->
+<div class="screen" id="home">
+  <div class="home-glow"></div>
+  <div class="home-logo">📏</div>
+  <div class="home-title">MeasureAI</div>
+  <p class="home-sub">Point your camera at anything.<br/>Tap two points to measure.</p>
+
+  <div class="home-cards">
+    <div class="home-card">
+      <div class="home-card-icon">📐</div>
+      <div class="home-card-text"><strong>How it works</strong>Place a reference object (card, paper, coin) in frame. Tap the start and end points of what you want to measure.</div>
+    </div>
+    <div class="home-card">
+      <div class="home-card-icon">🎯</div>
+      <div class="home-card-text"><strong>Best accuracy</strong>Hold phone steady, use good lighting, keep the reference object on the same plane as your target.</div>
+    </div>
+    <div class="home-card">
+      <div class="home-card-icon">📱</div>
+      <div class="home-card-text"><strong>Works on</strong>Any modern mobile browser. No install needed. Camera permission required.</div>
+    </div>
+  </div>
+
+  <button class="start-btn" onclick="startCamera()">Open Camera →</button>
+</div>
+
+<!-- ══════════ CAMERA SCREEN ══════════ -->
+<div class="screen hidden" id="camera">
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+  <div class="crosshair" id="crosshair"></div>
+
+  <!-- Top bar -->
+  <div class="cam-top">
+    <button class="cam-back" onclick="goHome()">← Back</button>
+    <span class="cam-title">📏 MeasureAI</span>
+    <button class="unit-toggle" id="unit-btn" onclick="toggleUnit()">cm</button>
+  </div>
+
+  <!-- History badge -->
+  <div class="hist-badge" id="hist-badge">0</div>
+
+  <!-- No camera fallback -->
+  <div id="no-camera">
+    <h2>📷 Camera needed</h2>
+    <p>MeasureAI needs camera access to measure objects. Please allow camera permission and reload.</p>
+    <button class="cam-btn primary" onclick="startCamera()">Try again</button>
+  </div>
+
+  <!-- Bottom UI -->
+  <div class="cam-bottom">
+    <div class="cam-instruction" id="instruction">
+      Choose a reference object in the frame
+    </div>
+
+    <!-- Step 1: pick reference -->
+    <div id="step-ref">
+      <div class="ref-selector">
+        <button class="ref-chip active" data-ref="card" data-cm="8.56" onclick="selectRef(this)">💳 Credit card (8.56cm)</button>
+        <button class="ref-chip" data-ref="a4" data-cm="29.7" onclick="selectRef(this)">📄 A4 long (29.7cm)</button>
+        <button class="ref-chip" data-ref="coin" data-cm="2.4" onclick="selectRef(this)">🪙 1 shilling (2.4cm)</button>
+        <button class="ref-chip" data-ref="phone" data-cm="15" onclick="selectRef(this)">📱 Phone (~15cm)</button>
+      </div>
+      <div class="cam-actions">
+        <button class="cam-btn primary" onclick="goToStepMeasure()" id="next-btn">Tap reference ends →</button>
+      </div>
+    </div>
+
+    <!-- Step 2: tap reference -->
+    <div id="step-tap-ref" style="display:none;">
+      <div class="cam-actions">
+        <button class="cam-btn danger" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- Step 3: tap measure target -->
+    <div id="step-tap-measure" style="display:none;">
+      <div class="cam-actions">
+        <button class="cam-btn danger" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- Step 4: show history -->
+    <div id="step-done" style="display:none;">
+      <div class="cam-actions">
+        <button class="cam-btn secondary" onclick="toggleHistory()">📚 History</button>
+        <button class="cam-btn primary" onclick="resetAll()">Measure again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result card -->
+  <div class="result-card" id="result-card">
+    <div class="result-label">Measured length</div>
+    <div class="result-value" id="result-value">—</div>
+    <div class="result-unit" id="result-unit">cm</div>
+    <div class="result-alt" id="result-alt"></div>
+    <div class="result-btns">
+      <button class="result-btn primary" onclick="saveResult()">💾 Save</button>
+      <button class="result-btn secondary" onclick="dismissResult()">✕ Close</button>
+    </div>
+  </div>
+
+  <!-- History panel -->
+  <div id="history-panel">
+    <div class="hist-handle"></div>
+    <div class="hist-title">Saved measurements</div>
+    <div id="hist-list"></div>
+  </div>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let stream = null;
+let unit = 'cm';
+let refCm = 8.56; // default: credit card
+let step = 'ref'; // ref | tap-ref-1 | tap-ref-2 | tap-target-1 | tap-target-2 | done
+let refPt1 = null, refPt2 = null;
+let measPt1 = null, measPt2 = null;
+let scalePxPerCm = null;
+let history = JSON.parse(localStorage.getItem('measure_history') || '[]');
+let lastMeasurement = null;
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+function goHome() {
+  if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; }
+  document.getElementById('home').classList.remove('hidden');
+  document.getElementById('camera').classList.add('hidden');
+  resetAll();
+}
+
+async function startCamera() {
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('camera').classList.remove('hidden');
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    video.srcObject = stream;
+    video.onloadedmetadata = () => { resizeCanvas(); };
+    document.getElementById('no-camera').classList.remove('visible');
+    canvas.addEventListener('click', onCanvasTap);
+    canvas.addEventListener('touchend', onCanvasTouch, { passive: false });
+    window.addEventListener('resize', resizeCanvas);
+    setStep('ref');
+  } catch(e) {
+    document.getElementById('no-camera').classList.add('visible');
+  }
+}
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  redraw();
+}
+
+// ── Reference selection ───────────────────────────────────────────────────────
+function selectRef(el) {
+  document.querySelectorAll('.ref-chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+  refCm = parseFloat(el.dataset.cm);
+}
+
+// ── Step machine ──────────────────────────────────────────────────────────────
+function setStep(s) {
+  step = s;
+  document.getElementById('step-ref').style.display = 'none';
+  document.getElementById('step-tap-ref').style.display = 'none';
+  document.getElementById('step-tap-measure').style.display = 'none';
+  document.getElementById('step-done').style.display = 'none';
+
+  const instr = document.getElementById('instruction');
+
+  if(s === 'ref') {
+    document.getElementById('step-ref').style.display = 'block';
+    instr.textContent = 'Place your reference object in frame and select it below.';
+    document.getElementById('crosshair').style.display = 'block';
+  } else if(s === 'tap-ref-1') {
+    document.getElementById('step-tap-ref').style.display = 'block';
+    instr.innerHTML = '👆 Tap the <strong>START</strong> of your reference object';
+    document.getElementById('crosshair').style.display = 'block';
+  } else if(s === 'tap-ref-2') {
+    document.getElementById('step-tap-ref').style.display = 'block';
+    instr.innerHTML = '👆 Tap the <strong>END</strong> of your reference object';
+    document.getElementById('crosshair').style.display = 'block';
+  } else if(s === 'tap-target-1') {
+    document.getElementById('step-tap-measure').style.display = 'block';
+    instr.innerHTML = '📍 Tap the <strong>START</strong> of what you want to measure';
+    document.getElementById('crosshair').style.display = 'block';
+  } else if(s === 'tap-target-2') {
+    document.getElementById('step-tap-measure').style.display = 'block';
+    instr.innerHTML = '📍 Tap the <strong>END</strong> of what you want to measure';
+    document.getElementById('crosshair').style.display = 'block';
+  } else if(s === 'done') {
+    document.getElementById('step-done').style.display = 'block';
+    instr.textContent = '';
+    document.getElementById('crosshair').style.display = 'none';
+  }
+}
+
+function goToStepMeasure() { setStep('tap-ref-1'); }
+
+function resetAll() {
+  refPt1=null; refPt2=null; measPt1=null; measPt2=null; scalePxPerCm=null; lastMeasurement=null;
+  document.getElementById('result-card').classList.remove('visible');
+  document.getElementById('history-panel').classList.remove('open');
+  // remove dots
+  document.querySelectorAll('.tap-dot').forEach(d=>d.remove());
+  setStep('ref');
+  redraw();
+}
+
+// ── Touch / tap handling ──────────────────────────────────────────────────────
+function onCanvasTouch(e) {
+  e.preventDefault();
+  const t = e.changedTouches[0];
+  const rect = canvas.getBoundingClientRect();
+  handleTap(t.clientX - rect.left, t.clientY - rect.top);
+}
+function onCanvasTap(e) {
+  const rect = canvas.getBoundingClientRect();
+  handleTap(e.clientX - rect.left, e.clientY - rect.top);
+}
+
+function handleTap(x, y) {
+  if(step === 'tap-ref-1') {
+    refPt1 = {x, y};
+    spawnDot(x, y, 'start');
+    setStep('tap-ref-2');
+    redraw();
+  } else if(step === 'tap-ref-2') {
+    refPt2 = {x, y};
+    spawnDot(x, y, 'end');
+    // compute scale
+    const pxDist = dist(refPt1, refPt2);
+    scalePxPerCm = pxDist / refCm;
+    setStep('tap-target-1');
+    redraw();
+  } else if(step === 'tap-target-1') {
+    measPt1 = {x, y};
+    spawnDot(x, y, 'start');
+    setStep('tap-target-2');
+    redraw();
+  } else if(step === 'tap-target-2') {
+    measPt2 = {x, y};
+    spawnDot(x, y, 'end');
+    compute();
+    redraw();
+  }
+}
+
+function spawnDot(x, y, type) {
+  const dot = document.createElement('div');
+  dot.className = 'tap-dot ' + type;
+  dot.style.left = x + 'px';
+  dot.style.top = y + 'px';
+  document.getElementById('camera').appendChild(dot);
+}
+
+// ── Compute measurement ───────────────────────────────────────────────────────
+function compute() {
+  const pxDist = dist(measPt1, measPt2);
+  const cm = pxDist / scalePxPerCm;
+  lastMeasurement = cm;
+
+  const displayVal = unit === 'cm' ? cm : cmToIn(cm);
+  const displayUnit = unit === 'cm' ? 'cm' : 'in';
+  const altVal = unit === 'cm' ? cmToIn(cm).toFixed(1)+' in  /  '+cmToFt(cm) : cm.toFixed(1)+' cm';
+
+  document.getElementById('result-value').textContent = displayVal.toFixed(1);
+  document.getElementById('result-unit').textContent = displayUnit;
+  document.getElementById('result-alt').textContent = 'Also: ' + altVal;
+  document.getElementById('result-card').classList.add('visible');
+  setStep('done');
+}
+
+// ── Canvas drawing ────────────────────────────────────────────────────────────
+function redraw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Draw reference line
+  if(refPt1 && refPt2) {
+    drawLine(refPt1, refPt2, 'rgba(0,229,255,0.6)', 2, true);
+    drawLabel(midpoint(refPt1, refPt2), refCm.toFixed(1)+'cm ref', 'var(--accent)');
+  } else if(refPt1) {
+    drawPoint(refPt1, '#00e5ff');
+  }
+
+  // Draw measure line
+  if(measPt1 && measPt2) {
+    drawLine(measPt1, measPt2, 'rgba(255,179,0,0.8)', 3, true);
+    if(lastMeasurement) {
+      const v = unit==='cm' ? lastMeasurement.toFixed(1)+'cm' : cmToIn(lastMeasurement).toFixed(1)+'in';
+      drawLabel(midpoint(measPt1, measPt2), v, '#ffb300');
+    }
+  } else if(measPt1) {
+    drawPoint(measPt1, '#ffb300');
+  }
+}
+
+function drawLine(p1, p2, color, width, caps) {
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if(caps) {
+    drawEndCap(p1, color);
+    drawEndCap(p2, color);
+  }
+}
+
+function drawEndCap(p, color) {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 6, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 10, 0, Math.PI*2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawPoint(p, color) {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 8, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.7;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function drawLabel(p, text, color) {
+  ctx.font = '600 13px system-ui';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  const w = ctx.measureText(text).width;
+  ctx.fillRect(p.x - w/2 - 6, p.y - 22, w + 12, 22);
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, p.x, p.y - 6);
+  ctx.textAlign = 'left';
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function dist(a, b) { return Math.sqrt((b.x-a.x)**2 + (b.y-a.y)**2); }
+function midpoint(a, b) { return {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; }
+function cmToIn(cm) { return cm / 2.54; }
+function cmToFt(cm) {
+  const totalIn = cm / 2.54;
+  const ft = Math.floor(totalIn / 12);
+  const inch = (totalIn % 12).toFixed(0);
+  return ft + "'" + inch + '"';
+}
+
+// ── Unit toggle ───────────────────────────────────────────────────────────────
+function toggleUnit() {
+  unit = unit === 'cm' ? 'in' : 'cm';
+  document.getElementById('unit-btn').textContent = unit;
+  if(lastMeasurement) compute(); // recompute display
+}
+
+// ── Save & history ────────────────────────────────────────────────────────────
+function saveResult() {
+  if(!lastMeasurement) return;
+  const entry = {
+    cm: lastMeasurement,
+    label: unit==='cm' ? lastMeasurement.toFixed(1)+' cm' : cmToIn(lastMeasurement).toFixed(1)+' in',
+    alt: unit==='cm' ? cmToFt(lastMeasurement) : lastMeasurement.toFixed(1)+' cm',
+    time: new Date().toLocaleTimeString()
+  };
+  history.unshift(entry);
+  localStorage.setItem('measure_history', JSON.stringify(history.slice(0, 50)));
+  updateHistoryBadge();
+  dismissResult();
+  showToast('Saved ✓');
+}
+
+function dismissResult() {
+  document.getElementById('result-card').classList.remove('visible');
+}
+
+function toggleHistory() {
+  const panel = document.getElementById('history-panel');
+  panel.classList.toggle('open');
+  if(panel.classList.contains('open')) renderHistory();
+}
+
+function renderHistory() {
+  const el = document.getElementById('hist-list');
+  if(!history.length) { el.innerHTML = '<div class="hist-empty">No measurements saved yet.</div>'; return; }
+  el.innerHTML = history.map((h,i) => `
+    <div class="hist-item">
+      <div>
+        <div class="hist-val">${h.label}</div>
+        <div class="hist-meta">${h.alt} · ${h.time}</div>
+      </div>
+      <button onclick="deleteHistory(${i})" style="background:none;border:none;color:#ff6b6b;font-size:16px;cursor:pointer;">✕</button>
+    </div>`).join('');
+}
+
+function deleteHistory(i) {
+  history.splice(i, 1);
+  localStorage.setItem('measure_history', JSON.stringify(history));
+  updateHistoryBadge();
+  renderHistory();
+}
+
+function updateHistoryBadge() {
+  const badge = document.getElementById('hist-badge');
+  if(history.length > 0) { badge.style.display='flex'; badge.textContent=history.length; }
+  else badge.style.display='none';
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  let t = document.getElementById('toast');
+  if(!t){ t=document.createElement('div'); t.id='toast'; t.style.cssText='position:fixed;bottom:2rem;left:50%;transform:translateX(-50%);background:#00e5ff;color:#000;padding:8px 20px;border-radius:20px;font-size:13px;font-weight:600;z-index:100;'; document.body.appendChild(t); }
+  t.textContent=msg; t.style.opacity='1';
+  setTimeout(()=>t.style.opacity='0', 2000);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+updateHistoryBadge();
+window.addEventListener('resize', resizeCanvas);
+</script>
+</body>
+</html>
